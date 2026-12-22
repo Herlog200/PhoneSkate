@@ -27,6 +27,9 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     @Override protected void onResume() {
         super.onResume();
+                android.widget.Toast.makeText(this, "v2 | giroscopio: "
+            + (sm.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null ? "SI" : "NO"),
+            android.widget.Toast.LENGTH_LONG).show();
         for (int type : new int[]{Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_GYROSCOPE}) {
             Sensor s = sm.getDefaultSensor(type);
             if (s != null) sm.registerListener(this, s, SensorManager.SENSOR_DELAY_GAME);
