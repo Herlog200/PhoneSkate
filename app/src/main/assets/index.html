@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PhoneSkate</title>
+<style>
+:root{--c:#b9bcb6;--g:#1c1d1f;--y:#ffd21f;--b:#1746c9}
+*{box-sizing:border-box;margin:0}
+body{background:var(--c);color:var(--g);font:16px system-ui,sans-serif;padding:20px;max-width:440px;margin:auto}
+h1,#pts,#truco{font-family:Impact,"Arial Narrow",sans-serif;font-weight:400}
+h1{font-size:28px;color:var(--b);transform:rotate(-2deg)}
+#tabla{background:var(--g);color:#fff;border-radius:90px;padding:44px 20px;margin:16px 0;text-align:center;border:6px solid var(--y)}
+#pts{font-size:84px;line-height:1}
+#truco{font-size:30px;color:var(--y);min-height:76px;margin-top:12px}
+button{width:100%;padding:14px;margin:5px 0;font:700 18px system-ui;border:3px solid var(--g);background:transparent;color:var(--g);border-radius:10px}
+#go{background:var(--b);border-color:var(--b);color:#fff}
+p{margin:10px 0;line-height:1.45}
+</style></head><body>
+<h1>PhoneSkate</h1>
+<div id="tabla"><div id="pts">0</div><div id="truco">Pulsa Empezar</div><div>Récord: <span id="rec">0</span></div></div>
+<button id="go">Empezar</button>
+<button id="modo">Modo: en la mano</button>
+<p><b>En la mano:</b> gira la muñeca rápido y para.<br><b>Al aire:</b> lánzalo poco, siempre sobre la cama o el sofá, con funda. Bajo tu responsabilidad.</p>
+<p>Girar a lo largo: kickflip o heelflip. Girar plano sobre la pantalla: shove-it. Girar de arriba abajo: impossible. Acaba con la pantalla hacia arriba o puntúas la mitad. Encadena trucos en menos de 4 s para multiplicar.</p>
+<script>
+const $=i=>document.getElementById(i);
+let aire=false,on=false,activo=false,rot,t0,quieto,prev,ult=0,combo=0,pts=0,datos=false,rec=0;
+try{rec=+localStorage.getItem('rec')||0}catch(e){}
+$('rec').textContent=rec;
+const di=t=>$('truco').textContent=t;
+
+$('modo').onclick=()=>{aire=!aire;activo=false;$('modo').textContent='Modo: '+(aire?'al aire':'en la mano')};
+
+$('go').onclick=async()=>{
+  if(typeof DeviceMotionEvent==='undefined')return di('Sin sensores de movimiento');
+  if(DeviceMotionEvent.requestPermission&&await DeviceMotionEvent.requestPermission()!=='granted')return di('Permiso denegado');
+  pts=combo=0;$('pts').textContent=0;activo=false;prev=null;di('¡A patinar!');
+  if(!on){on=true;addEventListener('devicemotion',mover)}
+  try{navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
+  setTimeout(()=>{if(!datos)di('No llegan datos. Abre en Chrome con https')},1500);
+};
+
+function mover(e){
+  const r=e.rotationRate,a=e.accelerationIncludingGravity;
+  if(!r||r.alpha===null||!a||a.z===null)return;
+  datos=true;
+  const t=e.timeStamp,dt=prev?Math.min((t-prev)/1000,.05):0;prev=t;
+  const g=Math.hypot(a.x,a.y,a.z),v=Math.hypot(r.alpha,r.beta,r.gamma);
+  const empieza=aire?g<3:v>250;
+  if(!activo){
+    if(!empieza)return;
+    activo=true;t0=t;quieto=0;rot=[0,0,0];
+  }
+  rot[0]+=r.alpha*dt;rot[1]+=r.beta*dt;rot[2]+=r.gamma*dt;
+  let fin;
+  if(aire)fin=g>14;
+  else{quieto=v<80?quieto||t:0;fin=quieto&&t-quieto>150}
+  if(fin||t-t0>2500){
+    activo=false;
+    const aireMs=t-t0;
+    if(aire&&aireMs<150)return;
+    puntuar(a.z>7,aire?Math.round(aireMs/10):0,t);
+  }
+}
+
+function puntuar(limpio,extra,t){
+  // medias vueltas por eje; en la mano se exige menos giro
+  const paso=aire?180:150;
+  const [x,y,z]=rot.map(v=>Math.sign(v)*Math.floor((Math.abs(v)+40)/paso));
+  const flip=Math.abs(y),shove=Math.abs(z),imp=Math.abs(x);
+  const f=y>0?'Kickflip':'Heelflip';
+  const n=[];let p=0;
+  // en la mano, una media vuelta ya cuenta como flip; al aire hace falta la entera
+  const nf=aire?Math.floor(flip/2):flip;
+  const ni=aire?Math.floor(imp/2):imp;
+  if(nf){n.push((nf>1?'Doble ':'')+f);p+=nf*150}
+  if(shove){n.push(shove>1?'360 Shove-it':'Pop Shove-it');p+=shove*80}
+  if(ni){n.push('Impossible');p+=ni*200}
+  if(nf&&shove){n.length=0;n.push(shove>1?'360 Flip':'Varial '+f);p+=150}
+  if(!p){if(!extra)return;n.push('Ollie');p=30}
+  p+=extra;
+  if(!limpio)p=Math.round(p/2);
+  combo=limpio&&t-ult<4000?combo+1:1;ult=t;
+  const total=p*Math.min(combo,5);
+  pts+=total;$('pts').textContent=pts;
+  di(n.join(' + ')+' +'+total+(combo>1?' (x'+Math.min(combo,5)+')':'')+(limpio?'':' sucio'));
+  if(navigator.vibrate)navigator.vibrate(limpio?60:[40,60,40]);
+  if(pts>rec){rec=pts;$('rec').textContent=rec;try{localStorage.setItem('rec',rec)}catch(e){}}
+}
+</script></body></html>
